@@ -1,0 +1,22 @@
+# Watcher Bot settings.
+# Precedence: CLI flag > WATCHER_* environment variable > this file > default.
+# Commented-out lines show the defaults; uncomment and change as needed.
+
+[source]
+url = "http://127.0.0.1:8765"
+
+[filters]
+# keyword = "سامسونگ"
+# max-price = 15000000
+# city = "تهران"
+
+[watcher]
+interval = 300
+seen-file = "seen.json"
+log-file = "watcher.log"
+log-json = false
+status-port = 8080
+
+[notifier]
+# type = "console"   # console | file | telegram (auto when unset)
+# file = "notifications.log"
