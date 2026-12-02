@@ -1,20 +1,18 @@
 # watcher-bot
 
-A bot that watches listings and messages you on Telegram when a new listing matches your filters. Just Python, no extra dependencies.
-
-## Run
+Watches listings for you and pings you on Telegram when a new one matches what you're looking for. Plain Python, nothing to install.
 
 ```bash
 python3 demo.py
 ```
 
-`demo.py` runs three polling rounds against a fake API and shows that only new listings trigger a notification. For real use:
+That runs three rounds against a fake listings API so you can see it only notifies about new matches. For real use it looks like this:
 
 ```bash
 python3 watcher.py --once --keyword سامسونگ --max-price 15000000 --city تهران
 ```
 
-Pass the Telegram token with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`; without them notifications go to the console and the bot still works.
+Give it `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` and the notifications go to Telegram; without them they just print to the console and everything else still works.
 
 Tests:
 
@@ -22,15 +20,6 @@ Tests:
 python3 -m unittest
 ```
 
-## What's inside
+It filters on the title, a max price and a city, remembers what it's already seen so it doesn't message you twice, and retries if the source or Telegram has a hiccup. Settings live in `watcher.toml` — a CLI flag beats an env var, an env var beats the file. There's JSON logging, a `GET /status` endpoint if you want to check on it, a systemd unit and a Dockerfile if you want it running on a server. 40 tests.
 
-- Filters by title keyword, max price and city
-- Remembers listings it has seen and doesn't notify twice
-- Retries a few times if the source or Telegram fails
-- A `watcher.toml` config file (CLI flags beat env vars, env vars beat the config file)
-- JSON logging, a `GET /status` endpoint, a systemd unit for a Linux server, a Dockerfile
-- 40 tests
-
-## What it's not
-
-The listing API is fake; Divar has no public API and nothing here scrapes Divar. Telegram hasn't been tested with a real token. Built for one user and one source, not hundreds.
+Fair warning: the listings API here is fake. Divar doesn't have a public API and nothing in here scrapes it. Telegram hasn't been tried with a real token yet, and this is built for one person watching one source, not a hundred users.
