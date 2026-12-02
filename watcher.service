@@ -1,0 +1,18 @@
+[Unit]
+Description=Listing watcher bot (Divar-style notification agent)
+After=network-online.target
+
+[Service]
+Type=simple
+User=watcher
+WorkingDirectory=/opt/watcher-bot-demo
+ExecStart=/usr/bin/python3 /opt/watcher-bot-demo/watcher.py --config /opt/watcher-bot-demo/watcher.toml --log-json
+Environment=TELEGRAM_BOT_TOKEN=
+Environment=TELEGRAM_CHAT_ID=
+Restart=on-failure
+RestartSec=30
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
