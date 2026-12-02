@@ -1,36 +1,36 @@
-# watcher-bot-demo
+# watcher-bot
 
-یه ربات که آگهی‌ها رو زیر نظر می‌گیره و وقتی آگهی جدید مطابق فیلترت پیدا شد، تو تلگرام خبرت می‌کنه. فقط پایتون لازم داره، بدون هیچ کتابخونه‌ی اضافه‌ای.
+A bot that watches listings and messages you on Telegram when a new listing matches your filters. Just Python, no extra dependencies.
 
-## اجرا
+## Run
 
 ```bash
 python3 demo.py
 ```
 
-دمو سه دور بررسی روی API ساختگی اجرا می‌کنه و نشون می‌ده فقط آگهی جدید اطلاع‌رسانی می‌شه. برای استفاده‌ی واقعی:
+`demo.py` runs three polling rounds against a fake API and shows that only new listings trigger a notification. For real use:
 
 ```bash
 python3 watcher.py --once --keyword سامسونگ --max-price 15000000 --city تهران
 ```
 
-توکن تلگرام رو با `TELEGRAM_BOT_TOKEN` و `TELEGRAM_CHAT_ID` بده؛ اگه نباشن اعلان روی کنسول میاد و برنامه بدون توکن هم کار می‌کنه.
+Pass the Telegram token with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`; without them notifications go to the console and the bot still works.
 
-تست:
+Tests:
 
 ```bash
 python3 -m unittest
 ```
 
-## چی داره
+## What's inside
 
-- فیلتر بر اساس کلمه‌ی عنوان، سقف قیمت و شهر
-- آگهی‌های دیده‌شده رو یادش می‌مونه و دوباره خبر نمی‌ده
-- اگه منبع یا تلگرام خطا بده، چند بار تلاش می‌کنه
-- فایل تنظیمات `watcher.toml` (پرچم CLI بالاتر از متغیر محیطی، اون بالاتر از فایل تنظیماته)
-- لاگ JSON، نقطه‌ی وضعیت `GET /status`، فایل systemd برای سرور لینوکس، Dockerfile
-- ۴۰ تا تست
+- Filters by title keyword, max price and city
+- Remembers listings it has seen and doesn't notify twice
+- Retries a few times if the source or Telegram fails
+- A `watcher.toml` config file (CLI flags beat env vars, env vars beat the config file)
+- JSON logging, a `GET /status` endpoint, a systemd unit for a Linux server, a Dockerfile
+- 40 tests
 
-## چی نیست
+## What it's not
 
-API آگهی ساختگیه؛ دیوار API عمومی نداره و هیچ اسکرپی از دیوار اینجا نیست. تلگرام با توکن واقعی تست نشده. برای یه کاربر و یه منبع طراحی شده، نه صدها کاربر.
+The listing API is fake; Divar has no public API and nothing here scrapes Divar. Telegram hasn't been tested with a real token. Built for one user and one source, not hundreds.
