@@ -7,8 +7,7 @@ Type=simple
 User=watcher
 WorkingDirectory=/opt/watcher-bot-demo
 ExecStart=/usr/bin/python3 /opt/watcher-bot-demo/watcher.py --config /opt/watcher-bot-demo/watcher.toml --log-json
-Environment=TELEGRAM_BOT_TOKEN=
-Environment=TELEGRAM_CHAT_ID=
+EnvironmentFile=/etc/watcher-bot/env
 Restart=on-failure
 RestartSec=30
 StandardOutput=journal
