@@ -22,6 +22,7 @@ DEFAULTS = {
     "log_file": DEFAULT_LOG_FILE,
     "log_json": False,
     "status_port": 0,
+    "status_host": "0.0.0.0",
     "notifier": None,  # None = auto: telegram when credentials are set, else console
     "notify_file": "notifications.log",
 }
@@ -36,6 +37,7 @@ ENV_VARS = {
     "log_file": "WATCHER_LOG_FILE",
     "log_json": "WATCHER_LOG_JSON",
     "status_port": "WATCHER_STATUS_PORT",
+    "status_host": "WATCHER_STATUS_HOST",
     "notifier": "WATCHER_NOTIFIER",
     "notify_file": "WATCHER_NOTIFY_FILE",
 }
@@ -51,6 +53,7 @@ CONFIG_KEYS = {
     "log_file": ("watcher", "log-file"),
     "log_json": ("watcher", "log-json"),
     "status_port": ("watcher", "status-port"),
+    "status_host": ("watcher", "status-host"),
     "notifier": ("notifier", "type"),
     "notify_file": ("notifier", "file"),
 }
