@@ -14,7 +14,12 @@ python3 demo.py
 python3 watcher.py --once --keyword سامسونگ --max-price 15000000 --city تهران
 ```
 
-Pass the Telegram token with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`; without them notifications go to the console and the bot still works.
+Pass the Telegram token with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`; without them notifications go to the console and the bot still works. For the systemd unit, put them in `/etc/watcher-bot/env` (read by the unit via `EnvironmentFile`):
+
+```bash
+TELEGRAM_BOT_TOKEN=123456:ABC-def...
+TELEGRAM_CHAT_ID=123456789
+```
 
 Tests:
 
@@ -24,12 +29,12 @@ python3 -m unittest
 
 ## What's inside
 
-- Filters by title keyword, max price and city
-- Remembers listings it has seen and doesn't notify twice
+- Filters by title keyword, max price and city; a listing that fails a filter is not remembered, so a later price drop (or a filter change) still notifies
+- Remembers listings it has seen and doesn't notify twice (seen entries expire after 30 days, at most 5,000 kept, so `seen.json` never grows forever)
 - Retries a few times if the source or Telegram fails
 - A `watcher.toml` config file (CLI flags beat env vars, env vars beat the config file)
-- JSON logging, a `GET /status` endpoint, a systemd unit for a Linux server, a Dockerfile
-- 40 tests
+- JSON logging, a `GET /status` endpoint (listens on all interfaces by default, so it works in Docker; `--status-host` to restrict it), a systemd unit for a Linux server, a Dockerfile
+- 46 tests
 
 ## What it's not
 
