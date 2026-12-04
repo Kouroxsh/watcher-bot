@@ -98,6 +98,14 @@ def matches(listing, keyword=None, max_price=None, city=None):
 # must not eat all memory. Tests override this to a small value.
 MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 
+# Seen-state bounds: seen.json must not grow forever. Entries older than
+# SEEN_TTL_SECONDS are dropped on save, and only the newest MAX_SEEN_IDS
+# are kept. A listing that reappears after its entry expired is treated
+# as new again — acceptable for a watcher, and far better than a file
+# that grows by one ID per listing for the life of the service.
+SEEN_TTL_SECONDS = 30 * 24 * 3600
+MAX_SEEN_IDS = 5000
+
 
 class HttpListingSource:
     """Fetches listings from a JSON API: GET {base_url}/listings."""
@@ -126,7 +134,7 @@ class HttpListingSource:
 class StatusServer:
     """Tiny read-only status endpoint: GET /status returns JSON."""
 
-    def __init__(self, watcher, host="127.0.0.1", port=8080):
+    def __init__(self, watcher, host="0.0.0.0", port=8080):
         self.watcher = watcher
         self.host = host
         self.port = port
@@ -199,20 +207,43 @@ class Watcher:
         self.poll_count = 0
 
     # -- seen state ------------------------------------------------------
+    # self.seen maps listing ID -> first-seen epoch seconds. The file
+    # format is the same dict; a legacy file holding a plain list of IDs
+    # still loads (its entries are stamped with the file's mtime, so
+    # they survive one more TTL instead of being forgotten at once).
     def _load_seen(self):
         try:
             with open(self.seen_file, encoding="utf-8") as fh:
                 data = json.load(fh)
-            return set(data) if isinstance(data, list) else set()
         except (FileNotFoundError, json.JSONDecodeError):
-            return set()
+            return {}
+        if isinstance(data, list):
+            stamped = os.path.getmtime(self.seen_file)
+            return {str(item): stamped for item in data}
+        if isinstance(data, dict):
+            return {str(key): float(value) for key, value in data.items()
+                    if isinstance(value, (int, float))}
+        return {}
+
+    def _mark_seen(self, listing_id):
+        self.seen[str(listing_id)] = time.time()
+
+    def _pruned_seen(self):
+        now = time.time()
+        fresh = {listing_id: seen_at for listing_id, seen_at in self.seen.items()
+                 if now - seen_at <= SEEN_TTL_SECONDS}
+        if len(fresh) > MAX_SEEN_IDS:
+            newest = sorted(fresh.items(), key=lambda item: (item[1], item[0]))
+            fresh = dict(newest[-MAX_SEEN_IDS:])
+        return fresh
 
     def _save_seen(self):
+        self.seen = self._pruned_seen()
         parent = os.path.dirname(os.path.abspath(self.seen_file))
         os.makedirs(parent, exist_ok=True)
         tmp = self.seen_file + ".tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(sorted(self.seen), fh, ensure_ascii=False)
+            json.dump(dict(sorted(self.seen.items())), fh, ensure_ascii=False)
         os.replace(tmp, self.seen_file)
 
     # -- retry helper ----------------------------------------------------
@@ -250,7 +281,8 @@ class Watcher:
             if not listing_id or listing_id in self.seen:
                 continue
             if not matches(listing, self.keyword, self.max_price, self.city):
-                self.seen.add(listing_id)  # seen but filtered out: don't re-check
+                # Not a match yet: leave it unmarked. If its price drops
+                # or the filters change, a later poll can still notify.
                 continue
             new_matching.append(listing)
 
@@ -269,7 +301,7 @@ class Watcher:
                 # log it, leave the item unmarked so it is retried next poll.
                 self.logger.error("notify failed for %s: %s", listing_id, exc)
                 continue
-            self.seen.add(listing_id)
+            self._mark_seen(listing_id)
             notified.append(listing)
 
         if self.seen:
@@ -295,16 +327,18 @@ class Watcher:
         self.logger.info("watcher stopped")
 
 
-def start_status_server(watcher, port, logger):
+def start_status_server(watcher, port, logger, host="0.0.0.0"):
     """Start the /status endpoint. A busy port must not kill the watcher:
-    log a warning and run without it."""
-    server = StatusServer(watcher, port=port)
+    log a warning and run without it. The endpoint is read-only JSON
+    with no secrets, so it listens on all interfaces by default
+    (override with --status-host)."""
+    server = StatusServer(watcher, host=host, port=port)
     try:
         bound = server.start()
     except OSError as exc:
         logger.warning("status endpoint unavailable (port %d): %s", port, exc)
         return None
-    logger.info("status endpoint on http://127.0.0.1:%d/status", bound)
+    logger.info("status endpoint on http://%s:%d/status", host, bound)
     return server
 
 
@@ -326,6 +360,8 @@ def main(argv=None):
                         help="log one JSON object per line instead of plain text")
     parser.add_argument("--status-port", type=int, default=None,
                         help="serve GET /status on this port (0 = disabled, default)")
+    parser.add_argument("--status-host", default=None,
+                        help="interface for GET /status (default: 0.0.0.0)")
     parser.add_argument("--notifier", default=None, choices=["console", "file", "telegram"],
                         help="notifier to use (default: telegram when credentials are set, else console)")
     parser.add_argument("--notify-file", default=None, help="path for the file notifier")
@@ -343,7 +379,8 @@ def main(argv=None):
 
     status_server = None
     if settings["status_port"]:
-        status_server = start_status_server(watcher, settings["status_port"], logger)
+        status_server = start_status_server(watcher, settings["status_port"],
+                                            logger, settings["status_host"])
 
     stop_event = threading.Event()
 
