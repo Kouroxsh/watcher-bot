@@ -16,7 +16,8 @@ from types import SimpleNamespace
 from config import load_config_file, resolve_settings
 from mock_listings import MockListingStore, start_server
 from notifiers import ConsoleNotifier, FileNotifier, TelegramNotifier, build_notifier
-from watcher import HttpListingSource, JsonFormatter, StatusServer, Watcher, matches
+from watcher import (HttpListingSource, JsonFormatter, MAX_SEEN_IDS,
+                     SEEN_TTL_SECONDS, StatusServer, Watcher, matches)
 
 
 def make_listing(listing_id, title="گوشی سامسونگ A54", price=12000000, city="تهران"):
@@ -99,6 +100,18 @@ class TestFilters(WatcherTestBase):
         notified = watcher.poll_once()
         self.assertEqual([n["id"] for n in notified], ["1"])
 
+    def test_filtered_out_listing_not_marked_seen(self):
+        # A listing above max_price is not remembered: if its price
+        # drops later, the next poll still notifies about it.
+        source = FakeSource([make_listing("1", price=20000000)])
+        watcher = self.make_watcher(source, max_price=15000000)
+        self.assertEqual(watcher.poll_once(), [])
+        self.assertNotIn("1", watcher.seen)
+        source.listings[0]["price"] = 9000000  # price drop
+        notified = watcher.poll_once()
+        self.assertEqual([n["id"] for n in notified], ["1"])
+        self.assertIn("1", watcher.seen)
+
     def test_city_filter(self):
         listings = [make_listing("1", city="تهران"),
                     make_listing("2", city="اصفهان")]
@@ -141,6 +154,39 @@ class TestDedup(WatcherTestBase):
         watcher2 = self.make_watcher(source)
         notified = watcher2.poll_once()
         self.assertEqual([n["id"] for n in notified], ["2"])
+
+
+class TestSeenPruning(WatcherTestBase):
+    def test_legacy_list_seen_file_still_loads(self):
+        with open(self.seen_file, "w", encoding="utf-8") as fh:
+            json.dump(["1"], fh)
+        watcher = self.make_watcher(FakeSource([make_listing("1")]))
+        self.assertEqual(watcher.poll_once(), [])
+        self.assertEqual(watcher.notifier.sent, [])
+
+    def test_expired_seen_entries_pruned_on_save(self):
+        now = time.time()
+        with open(self.seen_file, "w", encoding="utf-8") as fh:
+            json.dump({"old": now - SEEN_TTL_SECONDS - 1, "1": now}, fh)
+        watcher = self.make_watcher(FakeSource([make_listing("2")]))
+        watcher.poll_once()
+        with open(self.seen_file, encoding="utf-8") as fh:
+            seen = json.load(fh)
+        self.assertNotIn("old", seen)
+        self.assertIn("1", seen)
+        self.assertIn("2", seen)
+
+    def test_seen_capped_at_max_newest_kept(self):
+        now = time.time()
+        watcher = self.make_watcher(FakeSource([]))
+        total = MAX_SEEN_IDS + 100
+        watcher.seen = {str(i): now - (total - i) for i in range(total)}
+        watcher._save_seen()
+        with open(self.seen_file, encoding="utf-8") as fh:
+            seen = json.load(fh)
+        self.assertEqual(len(seen), MAX_SEEN_IDS)
+        self.assertNotIn("0", seen)
+        self.assertIn(str(total - 1), seen)
 
 
 class TestDryRun(WatcherTestBase):
@@ -249,7 +295,7 @@ def _blank_args(**overrides):
     args = SimpleNamespace(
         config=None, source_url=None, keyword=None, max_price=None, city=None,
         interval=None, seen_file=None, log_file=None, log_json=None,
-        status_port=None, notifier=None, notify_file=None)
+        status_port=None, status_host=None, notifier=None, notify_file=None)
     for key, value in overrides.items():
         setattr(args, key, value)
     return args
@@ -314,6 +360,14 @@ class TestConfig(unittest.TestCase):
         self.assertIsNone(settings["keyword"])
         self.assertFalse(settings["log_json"])
         self.assertEqual(settings["status_port"], 0)
+        self.assertEqual(settings["status_host"], "0.0.0.0")
+
+    def test_status_host_flag_overrides_default(self):
+        settings = resolve_settings(_blank_args(status_host="127.0.0.1"), env={})
+        self.assertEqual(settings["status_host"], "127.0.0.1")
+        settings = resolve_settings(_blank_args(),
+                                    env={"WATCHER_STATUS_HOST": "127.0.0.1"})
+        self.assertEqual(settings["status_host"], "127.0.0.1")
 
     def test_missing_explicit_config_file_errors(self):
         with self.assertRaises(FileNotFoundError):
@@ -334,6 +388,17 @@ class TestJsonLogging(unittest.TestCase):
 
 
 class TestStatusEndpoint(WatcherTestBase):
+    def test_status_server_defaults_to_all_interfaces(self):
+        watcher = self.make_watcher(FakeSource([]))
+        server = StatusServer(watcher, port=0)
+        self.assertEqual(server.host, "0.0.0.0")
+        port = server.start()
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:%d/status" % port, timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+        finally:
+            server.stop()
+
     def test_status_json_reports_poll_stats(self):
         watcher = self.make_watcher(FakeSource([make_listing("1")]))
         watcher.poll_once()
