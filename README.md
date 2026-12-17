@@ -2,6 +2,12 @@
 
 A bot that watches listings and messages you on Telegram when a new listing matches your filters. Just Python, no extra dependencies.
 
+## Demo
+
+![Recorded local demo result](docs/preview.png)
+
+[Scenario, test results and reproduction steps](docs/DEMO.md).
+
 ## Run
 
 ```bash
