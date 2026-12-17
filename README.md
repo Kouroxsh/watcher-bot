@@ -2,19 +2,13 @@
 
 A bot that watches listings and messages you on Telegram when a new listing matches your filters. Just Python, no extra dependencies.
 
-## Business use case
-
-Instead of repeatedly checking a listing feed, a user can set matching criteria and receive a notification when a relevant new item appears. This is a prototype for alerting workflows using an authorized listing source.
-
-**Demo walkthrough:** run the local demo to see simulated listings arrive across three rounds, matching items trigger notifications, and repeat listings get ignored. The demo uses a fake API, not a live third-party marketplace.
-
 ## Run
 
 ```bash
 python3 demo.py
 ```
 
-`demo.py` runs three polling rounds against a fake API and shows that only new listings trigger a notification. For real use:
+`demo.py` runs three polling rounds against a fake API and shows that only new listings trigger a notification. To run one polling round with filters:
 
 ```bash
 python3 watcher.py --once --keyword سامسونگ --max-price 15000000 --city تهران
